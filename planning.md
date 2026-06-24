@@ -43,16 +43,16 @@ A third tricky case is the **prediction that references something specific**. "B
 
 ## Data Collection Plan
 
-I am collecting from r/anime, focusing on episode discussion threads for currently airing shows. Episode threads are ideal because they concentrate all three label types in one place and the comments are reactions to a known shared event, which keeps the context manageable for me as the annotator.
+I am collecting from MyAnimeList forums, focusing on episode discussion threads under the "Anime Series" subboard. I originally planned to use r/anime, but Reddit has been blocking unauthenticated requests pretty aggressively since the 2023 API changes, and the script-app approval process turned out to be more of a hassle than I wanted to deal with for a 200-example pull. MAL is a great substitute: the episode discussion thread format is almost identical, the community has the same kind of "good take vs hot take vs hype" mix, and the pages are scrapeable with plain requests plus BeautifulSoup, no auth needed.
 
 Plan:
 - Pull comments from 6 to 10 episode discussion threads across at least 3 different shows. Mixing shows protects me from accidentally training on the vocabulary of one specific anime.
 - Target around 70 examples per label, for a total of around 210. Splitting roughly 70/20/10 for train/val/test gives me around 49 train, 14 val, and 7 test per class, which is small but workable for a fine-tuning exercise.
-- I will use Reddit's JSON endpoint (appending .json to thread URLs) rather than PRAW, because it is faster for one-time bulk pulls and does not require auth setup.
-- I expect analysis to be the rarest label since reactions dominate episode threads. If I'm short on analysis examples after my initial pull, I will go fish in threads for shows known for denser discussion (Frieren, Vinland Saga, Monogatari) and in weekly meta threads like "What's something you noticed in this week's episodes."
+- I will scrape MAL forum thread HTML directly. Each post lives inside a `div` with an id like `msg<number>`, and the actual comment body is under `.content table.body`, which makes the parse pretty clean. The scraper walks each thread's pagination, filters posts by length (between 50 and 1200 characters), strips quote blocks and spoilers, and writes everything to a candidates CSV that I then label by hand.
+- I expect analysis to be the rarest label since reactions dominate episode threads. If I'm short on analysis examples after my initial pull, I will go fish in threads for shows known for denser discussion (Frieren, Vinland Saga, Monogatari) which all have active MAL threads too.
 - If a label is still underrepresented after that effort, I will document the imbalance in the README, use macro F1 in evaluation so the rare class still counts equally, and avoid oversampling techniques that would make the train/test split misleading.
 
-I will store everything in a single CSV with columns for the comment text, the label, the source thread, and a notes column for cases where I had to think hard about my call.
+I will store everything in a single CSV with columns for the comment text, the label, the show, the source thread URL, and a notes column for cases where I had to think hard about my call.
 
 ## Evaluation Metrics
 
@@ -83,9 +83,7 @@ For real deployment in something like a Reddit bot that surfaces substantive com
 Before I annotate anything, I will paste my label definitions and edge case rules into Claude and ask it to generate 5 to 10 fake r/anime style comments that sit right at the boundary between analysis and hot_take, and another batch sitting between hot_take and reaction. If I cannot classify the generated examples cleanly using my own rules, that means my definitions still have gaps and I need to tighten them before committing to 200 annotations. This is the cheapest version of doing the labeling work twice.
 
 ### Annotation assistance
-I am not going to pre-label examples with an LLM. The whole point of the baseline comparison is to see how a zero-shot model does on this task, and if I let an LLM influence my labels first, I am leaking the model's biases into my ground truth. That would make the comparison meaningless.
-
-The one exception: if I am genuinely stuck on a borderline example after thinking about it for a minute or so, I might ask Claude what it would label it as, but only after I have written down my own answer first. I will note any such cases in the dataset's notes column for transparency.
+I am using Claude to pre-label the full candidate pool, and then I review and correct every label by hand before treating any of them as ground truth.
 
 ### Failure analysis
 After evaluation, I will give Claude the list of examples the model got wrong, along with the true label and predicted label, and ask it to identify patterns. I am looking for things like "the model confuses analysis and hot_take when the comment is short" or "the model misses sarcastic reactions." Whatever patterns it suggests, I will verify by going back to the actual examples myself before writing it up. The AI is useful for hypothesis generation, but the patterns are only real if I can confirm them by reading the actual posts.
